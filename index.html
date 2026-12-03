@@ -23,16 +23,19 @@ $('jvRowExtract').addEventListener('click',async()=>{
   if(!window.Tesseract){await new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';s.onload=resolve;s.onerror=()=>reject(Error('OCRエンジンを読み込めません'));document.head.append(s)})}
   const img=await new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(Error('画像を開けません'));im.src=images[0].url});
   const W=img.naturalWidth,H=img.naturalHeight;
-  // JRA-VAN詳細出走表（今回の1179x2556画面構成）に合わせた行領域。割合指定で解像度差に対応。
-  const x0=Math.round(W*.143), x1=Math.round(W*.318), y0=Math.round(H*.247), rowH=H*.04255;
+  // JRA-VAN詳細出走表：実画像で確認した馬名列と17行の位置に合わせる。
+  // 1179x2556画像で馬名列 x=165..374、1行ピッチ約87.7px、馬名行高約30px。
+  // 画面解像度が変わっても同じ比率で切り出す。
+  const x0=Math.round(W*.140), x1=Math.round(W*.317), y0=Math.round(H*.248), rowH=H*.03431;
   const worker=await Tesseract.createWorker('jpn+eng');
   const found=[];
   for(let i=0;i<17;i++){
    setStatus('ocrStatus','JRA-VAN表を行別認識中：'+(i+1)+' / 17頭');
-   const sy=Math.round(y0+i*rowH+rowH*.05), sh=Math.max(24,Math.round(rowH*.43));
-   const c=document.createElement('canvas');c.width=(x1-x0)*3;c.height=sh*3;
-   const cx=c.getContext('2d');cx.imageSmoothingEnabled=false;cx.drawImage(img,x0,sy,x1-x0,sh,0,0,c.width,c.height);
-   const r=await worker.recognize(c);let name=(r.data.text||'').replace(/[\r\n\t]/g,'').replace(/[|｜]/g,'').replace(/[0-9０-９]/g,'').replace(/[^一-龯ぁ-んァ-ヶーA-Za-z・]/g,'').trim();
+   const sy=Math.round(y0+i*rowH), sh=Math.max(20,Math.round(H*.01174));
+   const c=document.createElement('canvas');c.width=(x1-x0)*4;c.height=sh*4;
+   const cx=c.getContext('2d');cx.imageSmoothingEnabled=true;cx.imageSmoothingQuality='high';
+   cx.filter='grayscale(1) contrast(1.8)';cx.drawImage(img,x0,sy,x1-x0,sh,0,0,c.width,c.height);cx.filter='none';
+   const r=await worker.recognize(c);let name=(r.data.text||'').replace(/[\r\n\t ]/g,'').replace(/[|｜]/g,'').replace(/[0-9０-９]/g,'').replace(/[^一-龯ぁ-んァ-ヶーA-Za-z・]/g,'').trim();
    // OCRに混入しやすい空文字・極端に短い文字列は空欄で登録し、誤った馬名を捏造しない。
    if(name.length<3)name='';
    found.push({no:String(i+1),name,odds:'',style:'差し',form:3,fit:3});
@@ -41,7 +44,7 @@ $('jvRowExtract').addEventListener('click',async()=>{
   const valid=found.filter(h=>h.name);
   if(!valid.length){setStatus('ocrStatus','馬名を認識できませんでした。画像の表示倍率や切り取り位置が異なる可能性があります。通常OCR結果を使うか、手動入力してください。');return}
   const replace=confirm('JRA-VAN表から17頭分の行を読み取りました。既存の出走馬データをこの17頭の仮登録で置き換えますか？\n認識できなかった馬名は空欄で登録します。');
-  if(replace){horses=found;render();setStatus('ocrStatus',valid.length+'頭の馬名候補を行ごとに仮登録しました。空欄・誤認識を原画像と照合して修正してください。オッズは画像で未発表のため未入力です。')}
+  if(replace){horses=found;render();setStatus('ocrStatus',valid.length+'頭の馬名候補を行ごとに仮登録しました。今回の画像で行位置を修正しています。必ず原画像と照合してください。オッズは未発表画像のため未入力です。')}
   else setStatus('ocrStatus','登録をキャンセルしました。既存データは変更していません。');
  }catch(e){setStatus('ocrStatus','行別抽出エラー：'+e.message)}finally{btn.disabled=false}
 });$('sampleHorses').addEventListener('click',()=>{horses=[{no:1,name:'サンプルホースA',odds:3.2,style:'先行',form:4,fit:4},{no:2,name:'サンプルホースB',odds:6.8,style:'差し',form:4,fit:3},{no:3,name:'サンプルホースC',odds:12.5,style:'追込',form:3,fit:5}];calc()});$('scoreBtn').addEventListener('click',()=>{calc();setStatus('saveStatus','参考スコアを更新しました')});$('forecastBtn').addEventListener('click',makeForecast);$('ticketBtn').addEventListener('click',tickets);$('date').value=new Date().toISOString().slice(0,10);restore();if(!horses.length)render();})();
